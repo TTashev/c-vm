@@ -14,7 +14,12 @@ typedef enum Opcode {
     OP_ADD   = 0x04,
     OP_SUB   = 0x05,
     OP_ADDI  = 0x06,
-    OP_SUBI  = 0x07
+    OP_SUBI  = 0x07,
+    OP_CMP   = 0x08,
+    OP_CMPI  = 0x09,
+    OP_JMP   = 0x0A,
+    OP_JZ    = 0x0B,
+    OP_JNZ   = 0x0C
 } Opcode;
 
 /*
@@ -32,6 +37,13 @@ static inline uint32_t isa_encode(uint8_t op, uint8_t rd, uint8_t rs, int16_t im
            uimm;
 }
 
+static inline uint32_t isa_encode_uimm(uint8_t op, uint8_t rd, uint8_t rs, uint16_t uimm) {
+    return ((uint32_t)op << 24) |
+           (((uint32_t)rd & 0x0Fu) << 20) |
+           (((uint32_t)rs & 0x0Fu) << 16) |
+           (uint32_t)uimm;
+}
+
 static inline uint8_t isa_opcode(uint32_t instr) {
     return (uint8_t)((instr >> 24) & 0xFFu);
 }
@@ -46,6 +58,10 @@ static inline uint8_t isa_rs(uint32_t instr) {
 
 static inline int16_t isa_imm(uint32_t instr) {
     return (int16_t)(uint16_t)(instr & 0xFFFFu);
+}
+
+static inline uint16_t isa_uimm(uint32_t instr) {
+    return (uint16_t)(instr & 0xFFFFu);
 }
 
 static inline void isa_write_u32_le(uint8_t out[4], uint32_t value) {
@@ -72,6 +88,11 @@ static inline const char *isa_opcode_name(uint8_t op) {
         case OP_SUB:   return "SUB";
         case OP_ADDI:  return "ADDI";
         case OP_SUBI:  return "SUBI";
+        case OP_CMP:   return "CMP";
+        case OP_CMPI:  return "CMPI";
+        case OP_JMP:   return "JMP";
+        case OP_JZ:    return "JZ";
+        case OP_JNZ:   return "JNZ";
         default:       return "UNKNOWN";
     }
 }
