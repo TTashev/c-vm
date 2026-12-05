@@ -1,0 +1,7 @@
+cvm
+cvm.exe
+test_vm
+test_vm.exe
+*.o
+*.obj
+build/
