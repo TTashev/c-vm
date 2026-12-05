@@ -40,28 +40,40 @@ static const char *skip_ws(const char *p) {
     return p;
 }
 
-static bool next_token(const char **cursor, char *buf, size_t buf_size) {
+typedef enum TokenStatus {
+    TOK_NONE = 0,
+    TOK_OK,
+    TOK_TOO_LONG
+} TokenStatus;
+
+static TokenStatus next_token(const char **cursor, char *buf, size_t buf_size) {
     const char *p = skip_ws(*cursor);
     if (*p == ',') {
         p = skip_ws(p + 1);
     }
     if (*p == '\0' || *p == '\n' || *p == ';' || *p == '#') {
         *cursor = p;
-        return false;
+        return TOK_NONE;
     }
 
     size_t len = 0;
+    bool overflow = false;
     while (*p != '\0' && *p != '\n' && *p != '\r' &&
            *p != ' ' && *p != '\t' && *p != ',' &&
            *p != ';' && *p != '#') {
         if (len + 1 < buf_size) {
             buf[len++] = *p;
+        } else {
+            overflow = true;
         }
         p++;
     }
     buf[len] = '\0';
     *cursor = p;
-    return len > 0;
+    if (overflow) {
+        return TOK_TOO_LONG;
+    }
+    return len > 0 ? TOK_OK : TOK_NONE;
 }
 
 static bool parse_register(const char *tok, uint8_t *out_reg) {
@@ -137,10 +149,14 @@ AsmResult asm_assemble(const char *source, uint32_t *out_words, size_t max_words
         const char *cursor = p;
         char op_tok[32];
 
-        if (!next_token(&cursor, op_tok, sizeof(op_tok))) {
+        TokenStatus op_status = next_token(&cursor, op_tok, sizeof(op_tok));
+        if (op_status == TOK_NONE) {
             p = advance_to_next_line(cursor);
             line++;
             continue;
+        }
+        if (op_status == TOK_TOO_LONG) {
+            return asm_fail(line, "instruction token too long");
         }
 
         if (count >= max_words) {
@@ -161,10 +177,18 @@ AsmResult asm_assemble(const char *source, uint32_t *out_words, size_t max_words
                                                   : OP_SUBI;
             uint8_t rd = 0;
             int16_t imm = 0;
-            if (!next_token(&cursor, arg1, sizeof(arg1)) || !parse_register(arg1, &rd)) {
+            TokenStatus s1 = next_token(&cursor, arg1, sizeof(arg1));
+            if (s1 == TOK_TOO_LONG) {
+                return asm_fail(line, "operand token too long");
+            }
+            if (s1 != TOK_OK || !parse_register(arg1, &rd)) {
                 return asm_fail(line, "%s expects destination register R0..R%u", op_tok, VM_NUM_REGS - 1u);
             }
-            if (!next_token(&cursor, arg2, sizeof(arg2)) || !parse_imm16(arg2, &imm)) {
+            TokenStatus s2 = next_token(&cursor, arg2, sizeof(arg2));
+            if (s2 == TOK_TOO_LONG) {
+                return asm_fail(line, "operand token too long");
+            }
+            if (s2 != TOK_OK || !parse_imm16(arg2, &imm)) {
                 return asm_fail(line, "%s expects 16-bit signed immediate (%d..%d)", op_tok, INT16_MIN, INT16_MAX);
             }
             word = isa_encode(op, rd, 0, imm);
@@ -174,10 +198,18 @@ AsmResult asm_assemble(const char *source, uint32_t *out_words, size_t max_words
                                                 : OP_SUB;
             uint8_t rd = 0;
             uint8_t rs = 0;
-            if (!next_token(&cursor, arg1, sizeof(arg1)) || !parse_register(arg1, &rd)) {
+            TokenStatus s1 = next_token(&cursor, arg1, sizeof(arg1));
+            if (s1 == TOK_TOO_LONG) {
+                return asm_fail(line, "operand token too long");
+            }
+            if (s1 != TOK_OK || !parse_register(arg1, &rd)) {
                 return asm_fail(line, "%s expects destination register R0..R%u", op_tok, VM_NUM_REGS - 1u);
             }
-            if (!next_token(&cursor, arg2, sizeof(arg2)) || !parse_register(arg2, &rs)) {
+            TokenStatus s2 = next_token(&cursor, arg2, sizeof(arg2));
+            if (s2 == TOK_TOO_LONG) {
+                return asm_fail(line, "operand token too long");
+            }
+            if (s2 != TOK_OK || !parse_register(arg2, &rs)) {
                 return asm_fail(line, "%s expects source register R0..R%u", op_tok, VM_NUM_REGS - 1u);
             }
             word = isa_encode(op, rd, rs, 0);

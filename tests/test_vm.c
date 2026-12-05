@@ -163,6 +163,11 @@ static void test_assembler_errors(void) {
     AsmResult r5 = asm_assemble("NOP\nNOP\n", words, 1);
     assert(!r5.ok);
     assert(r5.error_line == 2);
+
+    /* Overly long operand must fail instead of silently truncating to 0 */
+    AsmResult r6 = asm_assemble("LOADI R0, 0x00000000000000000000000000000001\n", words, 8);
+    assert(!r6.ok);
+    assert(r6.error_line == 1);
 }
 
 int main(void) {
