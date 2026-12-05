@@ -139,6 +139,14 @@ static void test_assembler_end_to_end(void) {
     assert(vm.regs[1] == -35);
     assert(vm.regs[2] == 50);
     assert(vm.regs[3] == 18);
+    /* UTF-8 BOM at start of source should be ignored */
+    const char *bom_src = "\xEF\xBB\xBF" "LOADI R0, 7\nHALT\n";
+    AsmResult bom_res = asm_assemble(bom_src, words, 64);
+    assert(bom_res.ok);
+    assert(bom_res.word_count == 2);
+    assert(vm_load(&vm, words, bom_res.word_count) == VM_OK);
+    assert(vm_run(&vm, 10) == VM_HALTED);
+    assert(vm.regs[0] == 7);
 }
 
 static void test_assembler_errors(void) {

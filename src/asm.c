@@ -145,6 +145,12 @@ AsmResult asm_assemble(const char *source, uint32_t *out_words, size_t max_words
     size_t line = 1;
     const char *p = source;
 
+    if ((unsigned char)p[0] == 0xEFu &&
+        (unsigned char)p[1] == 0xBBu &&
+        (unsigned char)p[2] == 0xBFu) {
+        p += 3;
+    }
+
     while (*p != '\0') {
         const char *cursor = p;
         char op_tok[32];
