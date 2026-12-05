@@ -176,6 +176,116 @@ static void test_assembler_errors(void) {
     AsmResult r6 = asm_assemble("LOADI R0, 0x00000000000000000000000000000001\n", words, 8);
     assert(!r6.ok);
     assert(r6.error_line == 1);
+
+    /* Duplicate label */
+    AsmResult r7 = asm_assemble("loop:\nNOP\nloop:\nHALT\n", words, 8);
+    assert(!r7.ok);
+    assert(r7.error_line == 3);
+
+    /* Undefined label */
+    AsmResult r8 = asm_assemble("JMP missing_target\nHALT\n", words, 8);
+    assert(!r8.ok);
+    assert(r8.error_line == 1);
+
+    /* Invalid label names */
+    AsmResult r9 = asm_assemble("123bad:\nHALT\n", words, 8);
+    assert(!r9.ok);
+    assert(r9.error_line == 1);
+
+    AsmResult r10 = asm_assemble(":\nHALT\n", words, 8);
+    assert(!r10.ok);
+    assert(r10.error_line == 1);
+
+    /* Negative jump target */
+    AsmResult r11 = asm_assemble("JMP -1\n", words, 8);
+    assert(!r11.ok);
+    assert(r11.error_line == 1);
+
+    /* Stray comma after label */
+    AsmResult r12 = asm_assemble("start: , HALT\n", words, 8);
+    assert(!r12.ok);
+    assert(r12.error_line == 1);
+}
+
+static void test_cmp_and_cmpi(void) {
+    uint32_t prog[] = {
+        isa_encode(OP_CMP,  0, 1, 0),    /* INT32_MIN < 1 -> NEG */
+        isa_encode(OP_CMPI, 1, 0, 1),    /* 1 == 1 -> ZERO */
+        isa_encode(OP_CMPI, 1, 0, -5),   /* 1 > -5 -> neither */
+        isa_encode(OP_HALT, 0, 0, 0)
+    };
+
+    VM vm;
+    assert(vm_load(&vm, prog, sizeof(prog) / sizeof(prog[0])) == VM_OK);
+    vm.regs[0] = INT32_MIN;
+    vm.regs[1] = 1;
+
+    assert(vm_step(&vm) == VM_OK);
+    assert(vm.regs[0] == INT32_MIN);
+    assert((vm.flags & VM_FLAG_NEG) != 0u);
+    assert((vm.flags & VM_FLAG_ZERO) == 0u);
+
+    assert(vm_step(&vm) == VM_OK);
+    assert(vm.regs[1] == 1);
+    assert((vm.flags & VM_FLAG_ZERO) != 0u);
+    assert((vm.flags & VM_FLAG_NEG) == 0u);
+
+    assert(vm_step(&vm) == VM_OK);
+    assert(vm.flags == 0u);
+
+    assert(vm_step(&vm) == VM_HALTED);
+}
+
+static void test_control_flow_and_labels(void) {
+    /* Sum 1 + 2 + ... + 10 = 55 in R0 using forward/backward jumps and inline label */
+    const char *src =
+        "    LOADI R0, 0       ; accumulator\n"
+        "    LOADI R1, 10      ; counter\n"
+        "    JMP loop_check\n"
+        "loop_body:\n"
+        "    ADD   R0, R1\n"
+        "    SUBI  R1, 1\n"
+        "loop_check: CMPI R1, 0\n"
+        "    JNZ   loop_body\n"
+        "    LOADI R2, 55\n"
+        "    CMP   R0, R2\n"
+        "    JZ    done\n"
+        "    LOADI R3, 999     ; should be skipped\n"
+        "done:\n"
+        "    HALT\n";
+
+    uint32_t words[64];
+    AsmResult res = asm_assemble(src, words, 64);
+    assert(res.ok);
+
+    VM vm;
+    assert(vm_load(&vm, words, res.word_count) == VM_OK);
+    assert(vm_run(&vm, 500) == VM_HALTED);
+    assert(vm.regs[0] == 55);
+    assert(vm.regs[1] == 0);
+    assert(vm.regs[2] == 55);
+    assert(vm.regs[3] == 0);
+}
+
+static void test_jump_bounds_traps(void) {
+    VM vm;
+
+    /* Taken jump out of bounds traps immediately */
+    uint32_t bad_jmp[] = {
+        isa_encode_uimm(OP_JMP, 0, 0, 5),
+        isa_encode(OP_HALT, 0, 0, 0)
+    };
+    assert(vm_load(&vm, bad_jmp, 2) == VM_OK);
+    assert(vm_run(&vm, 10) == VM_ERR_PC_OUT_OF_BOUNDS);
+
+    /* Untaken JZ to out-of-bounds target falls through cleanly */
+    uint32_t untaken_jz[] = {
+        isa_encode(OP_LOADI, 0, 0, 1),   /* Z=0 */
+        isa_encode_uimm(OP_JZ, 0, 0, 99),
+        isa_encode(OP_HALT, 0, 0, 0)
+    };
+    assert(vm_load(&vm, untaken_jz, 3) == VM_OK);
+    assert(vm_run(&vm, 10) == VM_HALTED);
 }
 
 int main(void) {
@@ -186,6 +296,9 @@ int main(void) {
     test_vm_traps();
     test_assembler_end_to_end();
     test_assembler_errors();
+    test_cmp_and_cmpi();
+    test_control_flow_and_labels();
+    test_jump_bounds_traps();
     printf("All tests passed!\n");
     return 0;
 }

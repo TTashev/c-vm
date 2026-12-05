@@ -13,6 +13,15 @@ static void vm_update_flags(VM *vm, int32_t value) {
     }
 }
 
+static void vm_compare_flags(VM *vm, int32_t lhs, int32_t rhs) {
+    vm->flags = 0u;
+    if (lhs == rhs) {
+        vm->flags |= VM_FLAG_ZERO;
+    } else if (lhs < rhs) {
+        vm->flags |= VM_FLAG_NEG;
+    }
+}
+
 static bool vm_reg_valid(uint8_t reg) {
     return reg < VM_NUM_REGS;
 }
@@ -25,18 +34,26 @@ static void vm_trace_instr(const VM *vm, uint32_t pc, uint32_t instr) {
     uint8_t rd = isa_rd(instr);
     uint8_t rs = isa_rs(instr);
     int16_t imm = isa_imm(instr);
+    uint16_t uimm = isa_uimm(instr);
 
     fprintf(vm->trace_out, "[%04" PRIu32 "] %-5s", pc, isa_opcode_name(op));
     switch (op) {
         case OP_LOADI:
         case OP_ADDI:
         case OP_SUBI:
+        case OP_CMPI:
             fprintf(vm->trace_out, " R%u, %" PRId16 "\n", rd, imm);
             break;
         case OP_MOV:
         case OP_ADD:
         case OP_SUB:
+        case OP_CMP:
             fprintf(vm->trace_out, " R%u, R%u\n", rd, rs);
+            break;
+        case OP_JMP:
+        case OP_JZ:
+        case OP_JNZ:
+            fprintf(vm->trace_out, " %" PRIu16 "\n", uimm);
             break;
         default:
             fprintf(vm->trace_out, "\n");
@@ -150,6 +167,51 @@ VMStatus vm_step(VM *vm) {
             uint32_t result = (uint32_t)vm->regs[rd] - (uint32_t)(int32_t)imm;
             vm->regs[rd] = (int32_t)result;
             vm_update_flags(vm, vm->regs[rd]);
+            return VM_OK;
+        }
+
+        case OP_CMP:
+            if (!vm_reg_valid(rd) || !vm_reg_valid(rs)) {
+                return VM_ERR_INVALID_REGISTER;
+            }
+            vm_compare_flags(vm, vm->regs[rd], vm->regs[rs]);
+            return VM_OK;
+
+        case OP_CMPI:
+            if (!vm_reg_valid(rd)) {
+                return VM_ERR_INVALID_REGISTER;
+            }
+            vm_compare_flags(vm, vm->regs[rd], (int32_t)imm);
+            return VM_OK;
+
+        case OP_JMP: {
+            uint16_t target = isa_uimm(instr);
+            if (target >= vm->code_len) {
+                return VM_ERR_PC_OUT_OF_BOUNDS;
+            }
+            vm->pc = target;
+            return VM_OK;
+        }
+
+        case OP_JZ: {
+            if ((vm->flags & VM_FLAG_ZERO) != 0u) {
+                uint16_t target = isa_uimm(instr);
+                if (target >= vm->code_len) {
+                    return VM_ERR_PC_OUT_OF_BOUNDS;
+                }
+                vm->pc = target;
+            }
+            return VM_OK;
+        }
+
+        case OP_JNZ: {
+            if ((vm->flags & VM_FLAG_ZERO) == 0u) {
+                uint16_t target = isa_uimm(instr);
+                if (target >= vm->code_len) {
+                    return VM_ERR_PC_OUT_OF_BOUNDS;
+                }
+                vm->pc = target;
+            }
             return VM_OK;
         }
 
