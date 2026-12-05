@@ -88,7 +88,10 @@ static TokenStatus next_token(const char **cursor, char *buf, size_t buf_size, b
         } else {
             overflow = true;
         }
-        p++;
+        char ch = *p++;
+        if (ch == ':') {
+            break;
+        }
     }
     buf[len] = '\0';
     *cursor = p;

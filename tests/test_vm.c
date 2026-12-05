@@ -251,8 +251,7 @@ static void test_control_flow_and_labels(void) {
         "    CMP   R0, R2\n"
         "    JZ    done\n"
         "    LOADI R3, 999     ; should be skipped\n"
-        "done:\n"
-        "    HALT\n";
+        "done:HALT\n";
 
     uint32_t words[64];
     AsmResult res = asm_assemble(src, words, 64);
