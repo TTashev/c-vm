@@ -85,9 +85,20 @@ static bool parse_imm16(const char *tok, int16_t *out_imm) {
     if (tok[0] == '\0') {
         return false;
     }
+    const char *digits = tok;
+    if (*digits == '+' || *digits == '-') {
+        digits++;
+    }
+    int base = 10;
+    if (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X')) {
+        if (digits[2] == '\0') {
+            return false;
+        }
+        base = 16;
+    }
     char *end = NULL;
     errno = 0;
-    long val = strtol(tok, &end, 0);
+    long val = strtol(tok, &end, base);
     if (errno != 0 || end == tok || *end != '\0') {
         return false;
     }

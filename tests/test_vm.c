@@ -122,13 +122,15 @@ static void test_assembler_end_to_end(void) {
         "SUBI R2, 0x10   ; R2 = 49\n"
         "ADDI R2, 1      ; R2 = 50\n"
         "SUB R0, R2      ; R0 = 15\n"
+        "LOADI R3, 010   ; zero-padded decimal = 10 (not octal 8)\n"
+        "ADDI R3, 008    ; zero-padded decimal = 18\n"
         "NOP\n"
         "HALT\n";
 
     uint32_t words[64];
     AsmResult res = asm_assemble(src, words, 64);
     assert(res.ok);
-    assert(res.word_count == 9);
+    assert(res.word_count == 11);
 
     VM vm;
     assert(vm_load(&vm, words, res.word_count) == VM_OK);
@@ -136,6 +138,7 @@ static void test_assembler_end_to_end(void) {
     assert(vm.regs[0] == 15);
     assert(vm.regs[1] == -35);
     assert(vm.regs[2] == 50);
+    assert(vm.regs[3] == 18);
 }
 
 static void test_assembler_errors(void) {
